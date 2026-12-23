@@ -57,19 +57,40 @@ tbody tr:hover{background:#202b38}td.num{text-align:right}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .guide{max-width:900px;line-height:1.65}.guide h2{font-size:17px;margin:18px 0 5px}.guide p{color:#c6d0dc}
 @media(max-width:700px){header{padding:16px}h1{font-size:20px}.stats{width:100%;margin-left:0}.panel{padding:9px}.pivot-tools .field{flex:1}.field input,.field select{width:100%}}
+/* Systems summary quality columns */
+#systemsTable .system-quality-header{text-align:center}
+#systemsTable .system-link,#pivotTable .system-link{background:none;border:0;border-radius:0;color:var(--accent);padding:0;text-align:left;font:inherit;cursor:pointer}
+#systemsTable .system-link:hover,#pivotTable .system-link:hover{text-decoration:underline}
+#systemsTable .system-link:focus-visible,#pivotTable .system-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#systemsTable .system-quality-header.q0{background:#394452}
+#systemsTable .system-quality-header.q1{background:#4b292d}
+#systemsTable .system-quality-header.q2{background:#4c4025}
+#systemsTable .system-quality-header.q3{background:#244536}
+#systemsTable .system-quality-header .coltoggle{color:inherit}
+#systemsTable td.system-count{text-align:center;font-weight:650}
+#systemsTable td.system-count.zero{color:#7d8999;font-weight:400}
+#systemsTable .count-filter{display:block}
+#systemsTable .count-filter .security-popover{left:auto;right:0}
+#systemsTable .filter-row th:has(.count-filter .security-popover:not(.hidden)){z-index:4}
 </style>
 </head>
 <body>
 <header><h1>NPC Station Quality</h1><p>Browse 5,210 NPC stations by quality, according to Larenon en Marland's Station Cyno Placement Guide</p></header>
 <main>
 <div class="tabs">
-<button class="tab active" data-tab="data">Systems</button><button class="tab" data-tab="pivot">Regions</button>
+<button class="tab active" data-tab="systems">Systems</button><button class="tab" data-tab="data">Stations</button><button class="tab" data-tab="pivot">Regions</button>
 </div>
-<section id="dataPanel">
+<section id="dataPanel" class="hidden">
 <div class="panel">
 <div class="toolbar"><input id="globalSearch" placeholder="Search all columns…" style="min-width:min(320px,100%)"><button id="clearFilters">Clear filters</button><span class="stats" id="dataCount"></span></div>
 <div class="hint" style="margin-bottom:10px">Use the filter field under each column heading. Text filters match partial values; numeric columns accept exact values or partial text.</div>
 <div class="table-wrap"><table id="dataTable"><thead></thead><tbody></tbody></table></div>
+</div></section>
+<section id="systemsPanel">
+<div class="panel">
+<div class="toolbar"><input id="systemSearch" placeholder="Search all columns…" style="min-width:min(320px,100%)"><button id="clearSystemFilters">Clear filters</button><span class="stats" id="systemCount"></span></div>
+<div class="hint" style="margin-bottom:10px">Use the filter field under each column heading. Click a station count filter to set lower and upper bounds.</div>
+<div class="table-wrap"><table id="systemsTable"><thead></thead><tbody></tbody></table></div>
 </div></section>
 <section id="pivotPanel" class="hidden">
 <div class="panel pivot">
@@ -94,6 +115,7 @@ const $=id=>document.getElementById(id);
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));
  $("dataPanel").classList.toggle("hidden",b.dataset.tab!=="data");
+ $("systemsPanel").classList.toggle("hidden",b.dataset.tab!=="systems");
  $("pivotPanel").classList.toggle("hidden",b.dataset.tab!=="pivot");
 }));
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -102,11 +124,13 @@ document.addEventListener("click",e=>{
  document.querySelectorAll("details.multi[open]").forEach(d=>{if(!d.contains(e.target))d.removeAttribute("open")});
 });
 const filters={},multiFilters={SecurityString:new Set(),DockingRange:new Set()};
+let exactStationSystem=null;
 let sortCol="RegionName",sortDir=1,securityMinOp=">",securityMinValue="",securityMaxOp="<",securityMaxValue="";
 const unique=c=>[...new Set(DATA.map(r=>r[c]))].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));
 function filteredData(){
  const q=$("globalSearch").value.trim().toLowerCase();
  return DATA.filter(r=>{
+  if(exactStationSystem!==null&&r.SystemName!==exactStationSystem)return false;
   for(const c of ["RegionName","SystemName","StationName","StationType"]){const f=(filters[c]||"").trim().toLowerCase();if(f&&!fmt(r[c]).toLowerCase().includes(f))return false}
   const v=Number(r.Security);
   if(securityMinValue!==""&&(securityMinOp===">"?v<=Number(securityMinValue):v<Number(securityMinValue)))return false;
@@ -141,7 +165,7 @@ function renderData(){
  let rows=filteredData().sort((a,b)=>{let x=a[sortCol],y=b[sortCol];return (typeof x==="number"&&typeof y==="number"?x-y:fmt(x).localeCompare(fmt(y),undefined,{numeric:true}))*sortDir});
  body.innerHTML=rows.map(r=>"<tr>"+COLS.map(c=>c==="DockingRange"?`<td><span class="quality q${r[c]}">${QUALITY[r[c]]}</span></td>`:c==="Security"?`<td class="num">${Number(r[c]).toFixed(2)}</td>`:`<td>${esc(r[c])}</td>`).join("")+"</tr>").join("");
  $("dataCount").textContent=`${rows.length.toLocaleString()} of ${DATA.length.toLocaleString()} stations`;
- head.querySelectorAll("[data-filter]").forEach(i=>i.addEventListener("input",()=>{filters[i.dataset.filter]=i.value;renderDataBody()}));
+ head.querySelectorAll("[data-filter]").forEach(i=>i.addEventListener("input",()=>{if(i.dataset.filter==="SystemName")exactStationSystem=null;filters[i.dataset.filter]=i.value;renderDataBody()}));
  head.querySelectorAll("[data-sort]").forEach(b=>b.addEventListener("click",()=>{if(sortCol===b.dataset.sort)sortDir*=-1;else{sortCol=b.dataset.sort;sortDir=1}renderData()}));
  
  head.querySelectorAll("[data-multi]").forEach(i=>i.addEventListener("change",()=>{const set=multiFilters[i.dataset.multi];i.checked?set.add(i.value):set.delete(i.value);renderDataBody()}));
@@ -154,7 +178,17 @@ function renderDataBody(){
  $("dataCount").textContent=`${rows.length.toLocaleString()} of ${DATA.length.toLocaleString()} stations`;
 }
 $("globalSearch").addEventListener("input",renderData);
-$("clearFilters").addEventListener("click",()=>{Object.keys(filters).forEach(k=>delete filters[k]);multiFilters.SecurityString.clear();multiFilters.DockingRange.clear();securityMinOp=">";securityMinValue="";securityMaxOp="<";securityMaxValue="";$("globalSearch").value="";renderData()});
+function resetStationFilters(){
+ Object.keys(filters).forEach(k=>delete filters[k]);exactStationSystem=null;multiFilters.SecurityString.clear();multiFilters.DockingRange.clear();securityMinOp=">";securityMinValue="";securityMaxOp="<";securityMaxValue="";$("globalSearch").value="";
+}
+$("clearFilters").addEventListener("click",()=>{resetStationFilters();renderData()});
+function showSystemStations(systemName){
+ resetStationFilters();
+ exactStationSystem=systemName;
+ filters.SystemName=systemName;
+ renderData();
+ document.querySelector('.tab[data-tab="data"]').click();
+}
 let openRegions=new Set(),openCols=new Set();
 function pivotRows(){
  const regionQ=$("pRegion").value.trim().toLowerCase(),systemQ=$("pSystem").value.trim().toLowerCase(),sec=$("pSecurity").value,qual=$("pQuality").value;
@@ -174,7 +208,7 @@ function renderPivot(){
   const rr=[...systems.values()].flat(),isOpen=openRegions.has(region);
   html+=`<tr class=\"region\"><td><div class=\"rowlabel\"><button class=\"twisty\" data-region=\"${esc(region)}\">${isOpen?"−":"+"}</button>${esc(region)}</div></td>${cells(rr)}<td>${rr.length}</td></tr>`;
   if(isOpen)for(const [system,items] of [...systems.entries()].sort((a,b)=>a[0].localeCompare(b[0]))){
-   html+=`<tr class=\"system\"><td>${esc(system)}</td>${cells(items)}<td>${items.length}</td></tr>`;
+   html+=`<tr class=\"system\"><td><button type="button" class="system-link" data-station-system="${esc(system)}" title="View stations in ${esc(system)}">${esc(system)}</button></td>${cells(items)}<td>${items.length}</td></tr>`;
   }
  }
  html+=`<tr class=\"grand\"><td>Grand Total</td>${cells(all)}<td>${totalCount}</td></tr></tbody>`;
@@ -189,5 +223,133 @@ $("collapseRows").onclick=()=>{openRegions.clear();renderPivot()};
 $("expandCols").onclick=()=>{openCols=new Set(["HS","LS","NS"]);renderPivot()};
 $("collapseCols").onclick=()=>{openCols.clear();renderPivot()};
 renderData();renderPivot();
+
+// System summary: each station contributes once to its system's docking-range count.
+const SYSTEM_COLS=["RegionName","SystemName","Security","SecurityString","Unknown","Dangerous","Questionable","Generous"];
+const COUNT_COLS=["Unknown","Dangerous","Questionable","Generous"];
+const systemsByLocation=new Map();
+for(const station of DATA){
+ const key=JSON.stringify([station.RegionName,station.SystemName]);
+ if(!systemsByLocation.has(key)){
+  systemsByLocation.set(key,{RegionName:station.RegionName,SystemName:station.SystemName,Security:station.Security,SecurityString:station.SecurityString,Unknown:0,Dangerous:0,Questionable:0,Generous:0});
+ }
+ systemsByLocation.get(key)[QUALITY[station.DockingRange]]++;
+}
+const SYSTEMS=[...systemsByLocation.values()];
+const systemFilters={},systemSecClasses=new Set();
+const emptyCountRange=()=>({minOp:">",minValue:"",maxOp:"<",maxValue:""});
+const countRanges=Object.fromEntries(COUNT_COLS.map(c=>[c,emptyCountRange()]));
+let systemSortCol="RegionName",systemSortDir=1,systemMinOp=">",systemMinValue="",systemMaxOp="<",systemMaxValue="";
+function matchesCount(value,range){
+ if(range.minValue!==""&&(range.minOp===">"?value<=Number(range.minValue):value<Number(range.minValue)))return false;
+ if(range.maxValue!==""&&(range.maxOp==="<"?value>=Number(range.maxValue):value>Number(range.maxValue)))return false;
+ return true;
+}
+function countFilterLabel(range){
+ const parts=[];
+ if(range.minValue!=="")parts.push((range.minOp===">="?"≥":">")+" "+range.minValue);
+ if(range.maxValue!=="")parts.push((range.maxOp==="<="?"≤":"<")+" "+range.maxValue);
+ return (parts.length?parts.join(" · "):"Filter")+" ▾";
+}
+function countFilterControl(c){
+ const r=countRanges[c];
+ return `<div class="security-filter count-filter"><button type="button" class="security-trigger" id="countTrigger${c}" aria-label="Filter ${c} station count" aria-expanded="false">${esc(countFilterLabel(r))}</button><div class="security-popover hidden" id="countPopover${c}">
+ <div class="rule"><select id="countMinOp${c}" aria-label="${c} lower comparison"><option value=">">Greater than</option><option value=">=">Greater or equal</option></select><input id="countMinValue${c}" aria-label="Minimum ${c} count" type="number" min="0" step="1" placeholder="Number"></div>
+ <div class="rule"><select id="countMaxOp${c}" aria-label="${c} upper comparison"><option value="<">Less than</option><option value="<=">Less or equal</option></select><input id="countMaxValue${c}" aria-label="Maximum ${c} count" type="number" min="0" step="1" placeholder="Number"></div>
+ <button type="button" id="clearCount${c}">Clear</button></div></div>`;
+}
+function closeCountFilters(except){
+ for(const c of COUNT_COLS){
+  const popover=$("countPopover"+c),trigger=$("countTrigger"+c);
+  if(c!==except&&popover&&trigger){popover.classList.add("hidden");trigger.setAttribute("aria-expanded","false")}
+ }
+}
+document.addEventListener("click",e=>{
+ const filter=e.target.closest(".count-filter");
+ if(!filter)closeCountFilters();
+});
+function filteredSystems(){
+ const q=$("systemSearch").value.trim().toLowerCase();
+ return SYSTEMS.filter(r=>{
+  for(const c of ["RegionName","SystemName"]){const f=(systemFilters[c]||"").trim().toLowerCase();if(f&&!fmt(r[c]).toLowerCase().includes(f))return false}
+  const v=Number(r.Security);
+  if(systemMinValue!==""&&(systemMinOp===">"?v<=Number(systemMinValue):v<Number(systemMinValue)))return false;
+  if(systemMaxValue!==""&&(systemMaxOp==="<"?v>=Number(systemMaxValue):v>Number(systemMaxValue)))return false;
+  if(systemSecClasses.size&&!systemSecClasses.has(r.SecurityString))return false;
+  if(!COUNT_COLS.every(c=>matchesCount(r[c],countRanges[c])))return false;
+  return !q||SYSTEM_COLS.some(c=>fmt(r[c]).toLowerCase().includes(q));
+ });
+}
+function renderSystemsBody(){
+ const rows=filteredSystems().sort((a,b)=>{
+  const x=a[systemSortCol],y=b[systemSortCol];
+  return (typeof x==="number"&&typeof y==="number"?x-y:fmt(x).localeCompare(fmt(y),undefined,{numeric:true}))*systemSortDir;
+ });
+ $("systemsTable").querySelector("tbody").innerHTML=rows.map(r=>"<tr>"+SYSTEM_COLS.map(c=>COUNT_COLS.includes(c)?`<td class="system-count${r[c]===0?" zero":""}">${r[c]}</td>`:c==="Security"?`<td class="num">${Number(r[c]).toFixed(2)}</td>`:c==="SystemName"?`<td><button type="button" class="system-link" data-station-system="${esc(r[c])}" title="View stations in ${esc(r[c])}">${esc(r[c])}</button></td>`:`<td>${esc(r[c])}</td>`).join("")+"</tr>").join("");
+ $("systemCount").textContent=`${rows.length.toLocaleString()} of ${SYSTEMS.length.toLocaleString()} systems`;
+}
+function renderSystems(){
+ const head=$("systemsTable").querySelector("thead");
+ const textInput=c=>`<input aria-label="Filter ${c}" data-system-filter="${c}" placeholder="Filter…" value="${esc(systemFilters[c]||"")}">`;
+ head.innerHTML="<tr>"+SYSTEM_COLS.map(c=>`<th${COUNT_COLS.includes(c)?' class="system-quality-header q'+COUNT_COLS.indexOf(c)+'"':""}><button class="coltoggle" data-system-sort="${c}">${c} ${systemSortCol===c?(systemSortDir===1?"↑":"↓"):"↕"}</button></th>`).join("")+"</tr>"+
+ `<tr class="filter-row">
+ <th>${textInput("RegionName")}</th><th>${textInput("SystemName")}</th>
+ <th><div class="security-filter"><button type="button" class="security-trigger" id="systemSecurityTrigger">Security filter ▾</button><div class="security-popover hidden" id="systemSecurityPopover">
+ <div class="rule"><select id="systemMinOp" aria-label="System security lower comparison"><option value=">">Greater than</option><option value=">=">Greater or equal</option></select><input id="systemMinValue" aria-label="Minimum system security" type="number" min="-1" max="1" step="0.01" placeholder="Number"></div>
+ <div class="rule"><select id="systemMaxOp" aria-label="System security upper comparison"><option value="<">Less than</option><option value="<=">Less or equal</option></select><input id="systemMaxValue" aria-label="Maximum system security" type="number" min="-1" max="1" step="0.01" placeholder="Number"></div>
+ <button type="button" id="clearSystemSecurity">Clear</button></div></div></th>
+ <th><details class="multi"><summary id="systemSecSummary">${systemSecClasses.size?systemSecClasses.size+" selected":"Security ▾"}</summary><div class="multi-options">${unique("SecurityString").map(v=>`<label><input type="checkbox" data-system-sec value="${esc(v)}" ${systemSecClasses.has(v)?"checked":""}>${esc(v)}</label>`).join("")}<button type="button" id="clearSystemSecClasses">Clear</button></div></details></th>
+ ${COUNT_COLS.map(c=>`<th>${countFilterControl(c)}</th>`).join("")}</tr>`;
+ $("systemMinOp").value=systemMinOp;$("systemMinValue").value=systemMinValue;$("systemMaxOp").value=systemMaxOp;$("systemMaxValue").value=systemMaxValue;
+ $("systemSecurityTrigger").addEventListener("click",()=>$("systemSecurityPopover").classList.toggle("hidden"));
+ ["systemMinOp","systemMinValue","systemMaxOp","systemMaxValue"].forEach(id=>$(id).addEventListener(id.endsWith("Op")?"change":"input",e=>{
+  if(id==="systemMinOp")systemMinOp=e.target.value;else if(id==="systemMinValue")systemMinValue=e.target.value;else if(id==="systemMaxOp")systemMaxOp=e.target.value;else systemMaxValue=e.target.value;renderSystemsBody();
+ }));
+ $("clearSystemSecurity").addEventListener("click",()=>{systemMinOp=">";systemMinValue="";systemMaxOp="<";systemMaxValue="";renderSystems()});
+ head.querySelectorAll("[data-system-filter]").forEach(i=>i.addEventListener("input",()=>{systemFilters[i.dataset.systemFilter]=i.value;renderSystemsBody()}));
+ head.querySelectorAll("[data-system-sort]").forEach(b=>b.addEventListener("click",()=>{
+  if(systemSortCol===b.dataset.systemSort)systemSortDir*=-1;else{systemSortCol=b.dataset.systemSort;systemSortDir=1}renderSystems();
+ }));
+ head.querySelectorAll("[data-system-sec]").forEach(i=>i.addEventListener("change",()=>{
+  i.checked?systemSecClasses.add(i.value):systemSecClasses.delete(i.value);
+  $("systemSecSummary").textContent=systemSecClasses.size?systemSecClasses.size+" selected":"Security ▾";renderSystemsBody();
+ }));
+ $("clearSystemSecClasses").addEventListener("click",()=>{systemSecClasses.clear();renderSystems()});
+ for(const c of COUNT_COLS){
+  const trigger=$("countTrigger"+c),popover=$("countPopover"+c);
+  const fields={minOp:$("countMinOp"+c),minValue:$("countMinValue"+c),maxOp:$("countMaxOp"+c),maxValue:$("countMaxValue"+c)};
+  for(const [key,field] of Object.entries(fields)){
+   field.value=countRanges[c][key];
+   field.addEventListener(key.endsWith("Op")?"change":"input",()=>{
+    if(key.endsWith("Value")&&field.value!==""&&!field.validity.valid)return;
+    countRanges[c][key]=field.value;
+    trigger.textContent=countFilterLabel(countRanges[c]);renderSystemsBody();
+   });
+  }
+  trigger.addEventListener("click",()=>{
+   closeCountFilters(c);
+   const hidden=popover.classList.toggle("hidden");
+   trigger.setAttribute("aria-expanded",String(!hidden));
+  });
+  $("clearCount"+c).addEventListener("click",()=>{
+   countRanges[c]=emptyCountRange();
+   for(const [key,field] of Object.entries(fields))field.value=countRanges[c][key];
+   trigger.textContent=countFilterLabel(countRanges[c]);renderSystemsBody();
+  });
+ }
+ renderSystemsBody();
+}
+["systemsTable","pivotTable"].forEach(id=>$(id).addEventListener("click",e=>{
+ const button=e.target.closest("[data-station-system]");
+ if(button)showSystemStations(button.dataset.stationSystem);
+}));
+$("systemSearch").addEventListener("input",renderSystemsBody);
+$("clearSystemFilters").addEventListener("click",()=>{
+ Object.keys(systemFilters).forEach(k=>delete systemFilters[k]);
+ COUNT_COLS.forEach(c=>countRanges[c]=emptyCountRange());
+ systemSecClasses.clear();systemMinOp=">";systemMinValue="";systemMaxOp="<";systemMaxValue="";$("systemSearch").value="";renderSystems();
+});
+renderSystems();
+
 </script>
 </body></html>
